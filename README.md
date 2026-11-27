@@ -32,8 +32,11 @@ pnpm wrangler kv namespace create wherever_activity_oauth
    `TIMEZONE` to your IANA zone (for example `Europe/Berlin`). It defaults to `UTC`.
 
    To keep these values out of git, copy `wrangler.jsonc` to `wrangler.local.jsonc`
-   (gitignored), edit the copy, and add `--config wrangler.local.jsonc` to every
-   `wrangler` and `pnpm run` command below.
+   (gitignored) and edit the copy instead. `pnpm run deploy` and
+   `pnpm run db:migrate:remote` use it automatically when it exists, and refuse to run
+   while the config they use still has the placeholder ids. Other `wrangler` commands
+   need `--config wrangler.local.jsonc` when they read bindings or vars; `secret put`
+   only needs the Worker name, so it works either way.
 
 ```sh
 # 3. Create the schema.
