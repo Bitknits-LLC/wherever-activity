@@ -1,0 +1,213 @@
+# wherever-activity
+
+Keep your own listening history from [Wherever](https://wherever.audio) in your own
+Cloudflare account. The Wherever app sends playback, follow, search, and browsing events
+to a webhook. This Worker receives them, stores them in D1, and serves summaries of your
+listening: over a token-gated HTTP API, or as a read-only MCP server you can connect to
+Claude or another MCP client.
+
+It implements the receiver side of [Wherever's outbound webhooks](https://docs.wherever.audio/webhooks/):
+[Standard Webhooks](https://www.standardwebhooks.com/) signatures over
+[CloudEvents](https://cloudevents.io/) batches.
+
+Each deployment serves one listener. To record a second person, deploy a second copy.
+
+Stack: a Cloudflare Worker, D1 for events, and KV for OAuth state. The free plan is enough
+(see [Known limits](#known-limits)).
+
+## Deploy
+
+You need Node 24, pnpm, and a Cloudflare account. Run `pnpm wrangler login` once.
+
+```sh
+git clone <this repo> && cd wherever-activity
+pnpm install
+
+# 1. Create the database and the OAuth KV namespace. Each command prints an id.
+pnpm wrangler d1 create wherever-activity
+pnpm wrangler kv namespace create wherever_activity_oauth
+```
+
+2. Put the printed ids in `wrangler.jsonc` (`database_id` and the `OAUTH_KV` `id`). Set
+   `TIMEZONE` to your IANA zone (for example `Europe/Berlin`). It defaults to `UTC`.
+
+   To keep these values out of git, copy `wrangler.jsonc` to `wrangler.local.jsonc`
+   (gitignored), edit the copy, and add `--config wrangler.local.jsonc` to every
+   `wrangler` and `pnpm run` command below.
+
+```sh
+# 3. Create the schema.
+pnpm run db:migrate:remote
+
+# 4. Deploy. Wrangler prints the Worker URL, https://wherever-activity.<subdomain>.workers.dev.
+pnpm run deploy
+
+# 5. Set the secrets. Use long random values, and save READ_TOKEN and MCP_OWNER_SECRET
+#    because you'll need them later.
+openssl rand -hex 32 | pnpm wrangler secret put READ_TOKEN
+openssl rand -hex 32 | pnpm wrangler secret put HASH_KEY
+openssl rand -hex 32 | pnpm wrangler secret put MCP_OWNER_SECRET
+```
+
+6. To turn on MCP, set `PUBLIC_ORIGIN` in the config to that URL, with no trailing slash,
+   and deploy again. While it is empty, OAuth and `/mcp` are off. The webhook receiver
+   and `/activity/*` work either way.
+
+`WEBHOOK_SECRET` comes from the app (next section). Until you set it, `/webhooks` answers
+503. The app treats 503 as retryable, so batches wait and are re-sent on later flushes for
+as long as the page stays open.
+
+`pnpm deploy` is a built-in pnpm command, so use `pnpm run deploy` to run this project's
+deploy script.
+
+## Register the webhook in Wherever
+
+In the Wherever app, open Settings › Webhooks. For now it sits under the debug settings.
+
+1. Add `https://<your-worker>/webhooks`.
+2. Copy the secret (`whsec_…`) and store it on the Worker:
+
+   ```sh
+   pbpaste | tr -d '\n' | pnpm wrangler secret put WEBHOOK_SECRET
+   ```
+
+   On Linux, use `xclip -o` or `wl-paste` in place of `pbpaste`, or paste the secret at
+   the prompt.
+3. Use "Send test" to check delivery. Test events (`data.test: true`) are acknowledged and
+   counted as `test` in the response, but not stored.
+
+## Read API
+
+Every `/activity/*` request needs `Authorization: Bearer $READ_TOKEN`.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /activity/summary?days=` | Totals, listening by local hour and weekday, top shows |
+| `GET /activity/shows?days=` | Listening and completion per show, plus follows with no plays |
+| `GET /activity/episodes?days=` | Recent episodes: progress, `finished`, `markedDone`, `abandoned` |
+| `GET /activity/library` | Current follows, unioned across installs. For follows already in an install's first snapshot, `since` is null and `followedBeforeRecording` is set |
+| `GET /activity/intents?days=` | Searches, queue changes, marked done |
+| `GET /activity/browsing?days=&skims=1` | Shows and episodes you viewed without playing them in the next day, one entry each with `views` and `dwellSeconds`. Skims (views under 10 s) are counted, but listed only with `skims=1` |
+
+`days` defaults to 30. The maximum is 365.
+
+If any event marks a feed `"private": true`, that feed's URLs, enclosures included, come
+back in every read response as `private:<hmac>`, keyed by `HASH_KEY`.
+
+```sh
+curl -s -H "Authorization: Bearer $READ_TOKEN" https://<your-worker>/activity/summary | jq
+```
+
+Other routes:
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `POST /webhooks` | Standard Webhooks signature | Ingest |
+| `GET /health` | none | Liveness |
+| `POST /mcp` | OAuth | MCP server (below) |
+| `GET /authorize` | owner secret | Consent page for MCP connectors |
+| `POST /oauth/register`, `POST /oauth/token`, `/.well-known/*` | none | OAuth endpoints |
+
+## MCP connector
+
+`/mcp` exposes the read endpoints as MCP tools: `activity_summary`, `activity_shows`,
+`activity_episodes`, `activity_library`, `activity_intents`, and `activity_browsing`. It
+uses Streamable HTTP, stateless, with JSON responses. Each tool calls the same handler as
+its `/activity/*` route (`readActivity` in `src/activity.ts`), so the bounds and the
+privacy pass are identical. All tools are read-only. Ingest is not exposed.
+
+To connect from claude.ai, go to Settings › Connectors › Add custom connector, enter
+`https://<your-worker>/mcp`, and type `MCP_OWNER_SECRET` on the consent page.
+
+The Worker is both the OAuth authorization server and the resource, using
+`@cloudflare/workers-oauth-provider`. Clients register dynamically, but only with a redirect
+URI listed in `MCP_REDIRECT_URIS`. The default lists Claude's connector callbacks. To allow
+another MCP client, add its callback URL. A grant carries one scope, `activity:read`.
+Grants live in the `OAUTH_KV` namespace. A connector stays signed in while it keeps
+refreshing, and is signed out after 90 idle days. Connector tokens and `READ_TOKEN` are
+independent, and neither works in place of the other.
+
+To revoke access, rotate `MCP_OWNER_SECRET` to stop new grants. To end existing grants,
+delete the connector's keys in `OAUTH_KV`.
+
+## Schema
+
+`migrations/0001_events.sql` creates:
+
+- the raw `events` table, which stores each CloudEvent's payload as received;
+- `private_feeds`;
+- SQL views that derive everything else: `segment_updates`, `segments`,
+  `episode_listens`, `library`, `plays`, `intents`, `browsing`, `supply`, and
+  `show_titles`.
+
+Later migrations redefine views, and you can rebuild views at any time. To change one,
+add a new migration, then run `pnpm run db:migrate:remote`.
+
+Ad hoc queries:
+
+```sh
+pnpm wrangler d1 execute DB --remote --command "SELECT * FROM episode_listens ORDER BY last_listened DESC LIMIT 10"
+```
+
+Raw rows hold private feed URLs unhashed. When you share output, use the read API, which
+hashes them.
+
+## Local dev
+
+```sh
+cp .dev.vars.example .dev.vars
+pnpm run db:migrate:local
+pnpm dev            # http://localhost:8787
+```
+
+The app delivers webhooks from the browser, so a local receiver needs two things:
+
+- an origin that `ALLOWED_ORIGINS` admits;
+- usually HTTPS.
+
+`pnpm dev:https` serves HTTPS with wrangler's self-signed certificate. To use a trusted
+local certificate, for example from mkcert, run `wrangler dev` with `--https-cert-path`
+and `--https-key-path`. Then register `<local origin>/webhooks` in the app and put its
+secret in `.dev.vars` as `WEBHOOK_SECRET`. Restart dev to pick it up. Set
+`PUBLIC_ORIGIN` in `.dev.vars` to the local origin you serve.
+
+## Tests
+
+```sh
+pnpm typecheck
+pnpm test        # runs the Worker in workerd with migrations applied
+```
+
+Tests use their own bindings (`vitest.config.ts`). They don't need a Cloudflare account
+or real ids.
+
+## Known limits
+
+- **One listener per deployment.** There are no users or tenants. Everything the webhook
+  receives belongs to one person.
+- **No storage compaction yet.** One install at about five hours of listening a day
+  writes about 900 events and 450 KB of event data per day. That is roughly 250–300 MB a
+  year, against D1's 500 MB per-database limit on the free plan. `playback.progress` is
+  about half the rows and bytes. The episode reference, mostly the enclosure URL, is about
+  60% of each playback event. The plan, to build before the database nears that limit, is
+  a daily cron on this Worker:
+  1. **Compact closed segments.** Segment fields are cumulative, and the `segments` view
+     keeps only the latest update. Once a segment has closed (a `paused`, `seeked`, or
+     `ended` event, or a `closed` progress update), its earlier `playback.progress` rows
+     can be deleted. That removes about 40% of rows and changes no read API result.
+  2. **Retention.** Roll events older than N days (90, say) into a daily per-episode
+     listening table, then delete them. The rollup stores each episode reference once,
+     so old data costs little and storage levels off.
+
+  Not planned: moving references into their own tables. That would cut playback rows
+  by about half, but `events` stays the payload as received, with views over it.
+
+  Until compaction ships, check the size with `pnpm wrangler d1 info wherever-activity`.
+- **CORS preflight is required.** The app sends webhooks straight from the browser, so
+  every delivery is a cross-origin request with a preflight. Only origins in
+  `ALLOWED_ORIGINS` can deliver. The default is `https://wherever.audio`. If you run the
+  app from another origin, add it.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

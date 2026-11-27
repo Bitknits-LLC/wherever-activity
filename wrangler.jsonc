@@ -1,0 +1,46 @@
+{
+  // One listener, one deployment. Fill in the placeholders below (see README: Deploy).
+  // Secrets (WEBHOOK_SECRET, READ_TOKEN, HASH_KEY, MCP_OWNER_SECRET) are set with
+  // `wrangler secret put` and, for `pnpm dev`, in .dev.vars.
+  //
+  // To keep your real values out of git, copy this file to wrangler.local.jsonc
+  // (gitignored) and pass `--config wrangler.local.jsonc` to wrangler commands.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wherever-activity",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "vars": {
+    // Origins allowed to deliver webhooks. Exact origins, or a leading "*."
+    // wildcard on the host, or ":*" for any port. Comma-separated.
+    "ALLOWED_ORIGINS": "https://wherever.audio",
+    // IANA zone for the hour-of-day and weekday shapes in /activity/summary.
+    "TIMEZONE": "UTC",
+    // Public origin, e.g. https://wherever-activity.<your-subdomain>.workers.dev.
+    // The MCP resource is <origin>/mcp and the OAuth issuer is the origin.
+    // Empty: OAuth and /mcp are off; the webhook receiver and /activity/* still work.
+    "PUBLIC_ORIGIN": "",
+    // Exact callbacks a connector may register with. Claude documents both hosts.
+    "MCP_REDIRECT_URIS": "https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wherever-activity",
+      // From `wrangler d1 create wherever-activity`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // OAuth clients, grants, and hashed tokens for the MCP connector. The binding name is
+  // fixed by @cloudflare/workers-oauth-provider.
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV",
+      // From `wrangler kv namespace create wherever_activity_oauth`.
+      "id": "00000000000000000000000000000000"
+    }
+  ],
+  "observability": { "enabled": true }
+}

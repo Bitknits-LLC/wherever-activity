@@ -1,0 +1,8 @@
+# Copy to .dev.vars for `pnpm dev`.
+# WEBHOOK_SECRET: the `whsec_…` secret from the webhook you register in the app.
+WEBHOOK_SECRET=
+READ_TOKEN=local-read-token
+HASH_KEY=local-hash-key
+# MCP: the local origin for OAuth metadata, and the consent page's owner secret.
+PUBLIC_ORIGIN=http://localhost:8787
+MCP_OWNER_SECRET=local-owner-secret
