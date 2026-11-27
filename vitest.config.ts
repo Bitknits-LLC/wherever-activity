@@ -11,6 +11,7 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             WEBHOOK_SECRET: 'whsec_d2hlcmV2ZXItYWN0aXZpdHktdGVzdC1zZWNyZXQtMzI=',
+            SECRETS_KEY: 'test-secrets-key',
             READ_TOKEN: 'test-read-token',
             HASH_KEY: 'test-hash-key',
             ALLOWED_ORIGINS: 'https://wherever.audio,https://*.preview.example',

@@ -1,7 +1,12 @@
 export interface Env {
   DB: D1Database;
-  /** The registration's `whsec_…` secret (Standard Webhooks), as set in the app. */
+  /**
+   * A `whsec_…` secret (Standard Webhooks) set by hand, accepted alongside the
+   * provisioned device secrets. Optional once every device is provisioned.
+   */
   WEBHOOK_SECRET: string;
+  /** Encrypts device secrets in D1 (AES-GCM); the owner keeps a local copy for `pnpm provision`. */
+  SECRETS_KEY: string;
   /** Bearer token for GET /activity/*. */
   READ_TOKEN: string;
   /** HMAC key for private-URL hashing in read responses. */
