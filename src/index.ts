@@ -4,14 +4,17 @@ import { handleAuthorize } from './authorize';
 import { handleWebhooks } from './ingest';
 import { json } from './http';
 import { handleMcp, READ_SCOPE } from './mcp';
+import { handleProvision } from './provision';
 import type { Env } from './types';
 
-/** Routes outside OAuth: ingest, the bearer-token read API, health, and the consent page. */
+/** Routes outside OAuth: ingest, device provisioning, the bearer-token read API, health, and the consent page. */
 const defaultHandler = {
   async fetch(request: Request, env: Env & { OAUTH_PROVIDER: OAuthHelpers }): Promise<Response> {
     const { pathname } = new URL(request.url);
 
     if (pathname === '/webhooks') return handleWebhooks(request, env);
+    const provision = /^\/provision\/([^/]+)$/.exec(pathname);
+    if (provision) return handleProvision(request, env, provision[1]);
     if (pathname.startsWith('/activity/')) return handleActivity(request, env, pathname);
     if (pathname === '/authorize') return handleAuthorize(request, env);
     if (pathname === '/health') return json({ ok: true });

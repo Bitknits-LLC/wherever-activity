@@ -1,7 +1,7 @@
 {
   // One listener, one deployment. Fill in the placeholders below (see README: Deploy).
-  // Secrets (WEBHOOK_SECRET, READ_TOKEN, HASH_KEY, MCP_OWNER_SECRET) are set with
-  // `wrangler secret put` and, for `pnpm dev`, in .dev.vars.
+  // Secrets (SECRETS_KEY, READ_TOKEN, HASH_KEY, MCP_OWNER_SECRET, and optionally
+  // WEBHOOK_SECRET) are set with `wrangler secret put` and, for `pnpm dev`, in .dev.vars.
   //
   // To keep your real values out of git, copy this file to wrangler.local.jsonc
   // (gitignored) and pass `--config wrangler.local.jsonc` to wrangler commands.

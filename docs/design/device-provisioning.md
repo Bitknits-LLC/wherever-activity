@@ -39,7 +39,8 @@ A provisioning code is a random 8-character code with:
 - the secret it will hand out, encrypted as above;
 - the delivery mode the link names;
 - an expiry 15 minutes out by default, so a screenshot of the QR code goes stale quickly;
-- whether it replaces an existing secret (reconnect or rotate) or adds a new device.
+- whether it replaces an existing secret (reconnect or rotate) or adds a new device;
+- the label for the new secret (a replace keeps the device's label unless given one).
 
 `POST /provision/:code` redeems it. The body names the redeeming install: `{ "install": "<install id>" }`, the id the device puts in its events' `source`. The receiver answers `{ "secret": "whsec_…" }` once, deletes the code, and activates the secret bound to that install. It answers 404 for an unknown or used code, 410 for an expired one, and 409 when a replace code is redeemed by a different install than the device it was issued for. It sends the same CORS headers as `/webhooks`, because the app redeems from the browser.
 

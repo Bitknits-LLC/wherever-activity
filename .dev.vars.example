@@ -1,5 +1,7 @@
 # Copy to .dev.vars for `pnpm dev`.
-# WEBHOOK_SECRET: the `whsec_…` secret from the webhook you register in the app.
+# SECRETS_KEY encrypts device secrets in D1. `pnpm provision --local` reads it from here.
+SECRETS_KEY=local-secrets-key
+# WEBHOOK_SECRET (optional): a `whsec_…` secret registered by hand in the app.
 WEBHOOK_SECRET=
 READ_TOKEN=local-read-token
 HASH_KEY=local-hash-key

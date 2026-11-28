@@ -50,22 +50,61 @@ pnpm run deploy
 openssl rand -hex 32 | pnpm wrangler secret put READ_TOKEN
 openssl rand -hex 32 | pnpm wrangler secret put HASH_KEY
 openssl rand -hex 32 | pnpm wrangler secret put MCP_OWNER_SECRET
+
+# 6. Make SECRETS_KEY, which encrypts device secrets in D1. Keep a local copy: Worker
+#    secrets can't be read back, and `pnpm provision` needs the key.
+mkdir -p ~/.config/wherever-activity
+openssl rand -base64 32 > ~/.config/wherever-activity/secrets-key
+pnpm wrangler secret put SECRETS_KEY < ~/.config/wherever-activity/secrets-key
 ```
 
-6. To turn on MCP, set `PUBLIC_ORIGIN` in the config to that URL, with no trailing slash,
-   and deploy again. While it is empty, OAuth and `/mcp` are off. The webhook receiver
-   and `/activity/*` work either way.
+7. Set `PUBLIC_ORIGIN` in the config to that URL, with no trailing slash, and deploy
+   again. `pnpm provision` builds its links from it, and MCP needs it. While it is empty,
+   OAuth and `/mcp` are off; the webhook receiver and `/activity/*` work either way.
 
-`WEBHOOK_SECRET` comes from the app (next section). Until you set it, `/webhooks` answers
-503. The app treats 503 as retryable, so batches wait and are re-sent on later flushes for
-as long as the page stays open.
+Until a device is connected (next section), `/webhooks` answers 503. The app treats 503
+as retryable, so batches wait and are re-sent on later flushes for as long as the page
+stays open.
+
+If you lose the local copy of `SECRETS_KEY`, connected devices keep delivering, but you
+can't connect new ones. Set a new key, then reconnect every device.
 
 `pnpm deploy` is a built-in pnpm command, so use `pnpm run deploy` to run this project's
 deploy script.
 
-## Register the webhook in Wherever
+## Connect a device
 
-In the Wherever app, open Settings › Webhooks. For now it sits under the debug settings.
+Each device gets its own secret. Run, with the key from Deploy step 6:
+
+```sh
+export SECRETS_KEY="$(cat ~/.config/wherever-activity/secrets-key)"
+pnpm provision --label "Pixel"
+```
+
+It prints a link and a QR code. Open the link on the device, or open Wherever and scan
+the code from Import/Export › From a link or code. Wherever shows what this receiver
+will record; after you confirm, it fetches its secret and starts sending. The code works
+once and expires after 15 minutes (`--ttl <minutes>` to change).
+
+```sh
+pnpm devices                      # list devices: id, label, install, last seen
+pnpm provision --replace <id>     # reconnect a device after a restore, or rotate its secret
+pnpm devices --revoke <id>        # stop accepting a device's deliveries
+```
+
+A replace code works only on the install it was issued for. A new install (another
+phone, or cleared site data) is a new device: provision it, then revoke the old one.
+Deliveries signed with a revoked secret get 410, and Wherever stops sending them.
+
+These commands write to D1 with `wrangler d1 execute --remote`, on your Cloudflare
+login, and use `wrangler.local.jsonc` when it exists. Add `--local` to use the local dev
+database instead. With `--local` they use `wrangler.jsonc`, like `pnpm dev`. If your dev
+server runs with another config, pass that config too (see [Local dev](#local-dev)).
+
+### Manual setup
+
+Without provisioning, you can register the webhook by hand. In the Wherever app, open
+Settings › Webhooks.
 
 1. Add `https://<your-worker>/webhooks`.
 2. Copy the secret (`whsec_…`) and store it on the Worker:
@@ -78,6 +117,10 @@ In the Wherever app, open Settings › Webhooks. For now it sits under the debug
    the prompt.
 3. Use "Send test" to check delivery. Test events (`data.test: true`) are acknowledged and
    counted as `test` in the response, but not stored.
+
+`WEBHOOK_SECRET` is accepted alongside provisioned device secrets, from any install. Once
+every device is provisioned, you can remove it with `pnpm wrangler secret delete
+WEBHOOK_SECRET`.
 
 ## Read API
 
@@ -106,6 +149,7 @@ Other routes:
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `POST /webhooks` | Standard Webhooks signature | Ingest |
+| `POST /provision/:code` | single-use code | Hands a device its secret (`pnpm provision`) |
 | `GET /health` | none | Liveness |
 | `POST /mcp` | OAuth | MCP server (below) |
 | `GET /authorize` | owner secret | Consent page for MCP connectors |
@@ -143,6 +187,9 @@ delete the connector's keys in `OAUTH_KV`.
   `episode_listens`, `library`, `plays`, `intents`, `browsing`, `supply`, and
   `show_titles`.
 
+`migrations/0004_device_provisioning.sql` adds `webhook_secrets` (device secrets,
+encrypted) and `provisioning_codes`.
+
 Later migrations redefine views, and you can rebuild views at any time. To change one,
 add a new migration, then run `pnpm run db:migrate:remote`.
 
@@ -170,9 +217,20 @@ The app delivers webhooks from the browser, so a local receiver needs two things
 
 `pnpm dev:https` serves HTTPS with wrangler's self-signed certificate. To use a trusted
 local certificate, for example from mkcert, run `wrangler dev` with `--https-cert-path`
-and `--https-key-path`. Then register `<local origin>/webhooks` in the app and put its
-secret in `.dev.vars` as `WEBHOOK_SECRET`. Restart dev to pick it up. Set
-`PUBLIC_ORIGIN` in `.dev.vars` to the local origin you serve.
+and `--https-key-path`. Set `PUBLIC_ORIGIN` in `.dev.vars` to the local origin you serve,
+then connect the app with `pnpm provision --local`, which reads `PUBLIC_ORIGIN` and
+`SECRETS_KEY` from `.dev.vars`. Or register `<local origin>/webhooks` by hand and put its
+secret in `.dev.vars` as `WEBHOOK_SECRET`; restart dev to pick it up.
+
+Each config has its own local D1 database. If you run the dev server with
+`--config <file>`, pass the same `--config` to the other local commands. Otherwise they
+use a different database, and the dev server's has no tables, so redeem answers 503:
+
+```sh
+pnpm run db:migrate:local --config wrangler.local.jsonc
+pnpm provision --local --config wrangler.local.jsonc
+pnpm devices --local --config wrangler.local.jsonc
+```
 
 ## Tests
 

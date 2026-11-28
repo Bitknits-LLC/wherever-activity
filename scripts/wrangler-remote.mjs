@@ -9,42 +9,15 @@
 // An explicit --config (or -c) wins over wrangler.local.jsonc.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-
-const LOCAL = 'wrangler.local.jsonc';
-const DEFAULT = 'wrangler.jsonc';
+import { pickConfig, placeholderMessage, placeholders } from './lib/wrangler-config.mjs';
 
 const args = process.argv.slice(2);
-const flag = args.findIndex(
-  (a) => a === '--config' || a === '-c' || a.startsWith('--config='),
-);
-let config;
-if (flag === -1) {
-  config = existsSync(LOCAL) ? LOCAL : DEFAULT;
-  args.push('--config', config);
-} else {
-  config = args[flag].startsWith('--config=')
-    ? args[flag].slice('--config='.length)
-    : args[flag + 1];
-}
+const { config, explicit } = pickConfig(args);
+if (!explicit) args.push('--config', config);
 
-// Ignore whole-line comments so a commented-out example can't trip the check.
-const text = readFileSync(config, 'utf8')
-  .split('\n')
-  .filter((line) => !line.trim().startsWith('//'))
-  .join('\n');
-const placeholders = [];
-if (/"database_id"\s*:\s*"0{8}-0{4}-0{4}-0{4}-0{12}"/.test(text)) {
-  placeholders.push('the D1 database_id');
-}
-if (/"id"\s*:\s*"0{32}"/.test(text)) placeholders.push('the OAUTH_KV id');
-
-if (placeholders.length) {
-  console.error(
-    `${config} still has placeholder values for ${placeholders.join(' and ')}.\n` +
-      'Create the database and namespace (README, Deploy step 1), then put their ids in\n' +
-      `${config}, or in ${LOCAL} to keep them out of git (it is used automatically).`,
-  );
+const found = placeholders(config);
+if (found.length) {
+  console.error(placeholderMessage(config, found));
   process.exit(1);
 }
 
