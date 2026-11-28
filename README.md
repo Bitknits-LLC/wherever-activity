@@ -98,7 +98,8 @@ Deliveries signed with a revoked secret get 410, and Wherever stops sending them
 
 These commands write to D1 with `wrangler d1 execute --remote`, on your Cloudflare
 login, and use `wrangler.local.jsonc` when it exists. Add `--local` to use the local dev
-database instead.
+database instead. With `--local` they use `wrangler.jsonc`, like `pnpm dev`. If your dev
+server runs with another config, pass that config too (see [Local dev](#local-dev)).
 
 ### Manual setup
 
@@ -220,6 +221,16 @@ and `--https-key-path`. Set `PUBLIC_ORIGIN` in `.dev.vars` to the local origin y
 then connect the app with `pnpm provision --local`, which reads `PUBLIC_ORIGIN` and
 `SECRETS_KEY` from `.dev.vars`. Or register `<local origin>/webhooks` by hand and put its
 secret in `.dev.vars` as `WEBHOOK_SECRET`; restart dev to pick it up.
+
+Each config has its own local D1 database. If you run the dev server with
+`--config <file>`, pass the same `--config` to the other local commands. Otherwise they
+use a different database, and the dev server's has no tables, so redeem answers 503:
+
+```sh
+pnpm run db:migrate:local --config wrangler.local.jsonc
+pnpm provision --local --config wrangler.local.jsonc
+pnpm devices --local --config wrangler.local.jsonc
+```
 
 ## Tests
 
