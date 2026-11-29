@@ -14,7 +14,7 @@ import { encryptSecret, generateCode, generateWebhookSecret } from '../src/secre
 import { d1, fail, parseFlags, sql, target } from './lib/d1.mjs';
 
 const APP_SETTINGS = 'https://wherever.audio/settings';
-const LINK_LABEL = 'Listening history';
+const LINK_LABEL = 'Activity history';
 const ID_PATTERN = /^[a-z0-9]{1,32}$/;
 
 const opts = parseFlags(
