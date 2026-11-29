@@ -48,4 +48,4 @@ if (!rows.length) {
 }
 const n = pending[0]?.n ?? 0;
 if (n) console.log(`\n${n} unredeemed code${n === 1 ? '' : 's'} not yet expired.`);
-console.log('Times are UTC. WEBHOOK_SECRET, if set on the Worker, is accepted too and is not listed here.');
+console.log('\nTimes are UTC. WEBHOOK_SECRET, if set on the Worker, is accepted too and is not listed here.');
