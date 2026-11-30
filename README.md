@@ -81,7 +81,9 @@ export SECRETS_KEY="$(cat ~/.config/wherever-activity/secrets-key)"
 pnpm provision --device "Pixel"
 ```
 
-It prints a link and a QR code. Open the link on the device, or open Wherever and scan
+It prints a link and a QR code. Wherever names the receiver by `RECEIVER_NAME` from the
+config (default "Your activity recorder"), always beside its host; `--device` is this
+receiver's own name for the device and never reaches the app. Open the link on the device, or open Wherever and scan
 the code from Import/Export › From a link or code. Wherever shows what this receiver
 will record; after you confirm, it fetches its secret and starts sending. The code works
 once and expires after 15 minutes (`--ttl <minutes>` to change).

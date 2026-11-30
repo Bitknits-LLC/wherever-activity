@@ -21,6 +21,9 @@
     // The MCP resource is <origin>/mcp and the OAuth issuer is the origin.
     // Empty: OAuth and /mcp are off; the webhook receiver and /activity/* still work.
     "PUBLIC_ORIGIN": "",
+    // How Wherever names this receiver, beside its host, in the links `pnpm provision`
+    // makes. At most 80 characters. Empty: "Your activity recorder".
+    "RECEIVER_NAME": "",
     // Exact callbacks a connector may register with. Claude documents both hosts.
     "MCP_REDIRECT_URIS": "https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback"
   },

@@ -14,7 +14,9 @@ import { encryptSecret, generateCode, generateWebhookSecret } from '../src/secre
 import { d1, fail, parseFlags, sql, target } from './lib/d1.mjs';
 
 const APP_SETTINGS = 'https://wherever.audio/settings';
-const LINK_LABEL = 'Activity history';
+// Names this receiver in the app, next to its host. RECEIVER_NAME in the
+// config overrides it.
+const DEFAULT_RECEIVER_NAME = 'Your activity recorder';
 const ID_PATTERN = /^[a-z0-9]{1,32}$/;
 
 const opts = parseFlags(
@@ -34,12 +36,17 @@ const ttl = Number(opts.ttl);
 if (!Number.isInteger(ttl) || ttl < 1 || ttl > 1440) fail('--ttl is whole minutes, 1 to 1440.');
 if (!['batch', 'single'].includes(opts.delivery)) fail('--delivery is batch or single.');
 // The receiver's own name for this device (Wherever never sees it), unlike
-// LINK_LABEL, which names this receiver in the app.
+// the receiver name, which names this receiver in the app.
 const label = opts.device?.trim() || null;
 if (label && (label.length > 64 || /[\p{Cc}]/u.test(label))) fail('--device is at most 64 printable characters.');
 if (opts.replace !== undefined && !ID_PATTERN.test(opts.replace)) fail('--replace takes a device id from `pnpm devices`.');
 
 const t = target({ local: opts.local, config: opts.config });
+
+const receiverName = String(t.vars.RECEIVER_NAME ?? '').trim() || DEFAULT_RECEIVER_NAME;
+if (receiverName.length > 80 || /[\p{Cc}]/u.test(receiverName)) {
+  fail(`RECEIVER_NAME in ${t.config} is at most 80 printable characters.`);
+}
 
 const origin = (t.vars.PUBLIC_ORIGIN ?? '').replace(/\/+$/, '');
 if (!origin) fail(`PUBLIC_ORIGIN is empty in ${t.config}${t.local ? ' and .dev.vars' : ''}. Set it to this Worker's URL (README, Deploy step 7).`);
@@ -85,7 +92,7 @@ const payload = {
   endpoint: `${origin}/webhooks`,
   redeem: `${origin}/provision/${code}`,
   delivery: opts.delivery,
-  label: LINK_LABEL,
+  label: receiverName,
 };
 const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
 const link = `${APP_SETTINGS}?webhook=${encoded}`;
