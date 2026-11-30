@@ -4,7 +4,9 @@
   // WEBHOOK_SECRET) are set with `wrangler secret put` and, for `pnpm dev`, in .dev.vars.
   //
   // To keep your real values out of git, copy this file to wrangler.local.jsonc
-  // (gitignored) and pass `--config wrangler.local.jsonc` to wrangler commands.
+  // (gitignored). `pnpm run deploy`, `pnpm run db:migrate:remote`, `pnpm provision`
+  // and `pnpm devices` pick it up on their own; plain `wrangler` commands that read
+  // bindings or vars need `--config wrangler.local.jsonc`.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "wherever-activity",
   "main": "src/index.ts",

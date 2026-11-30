@@ -17,26 +17,45 @@ Stack: a Cloudflare Worker, D1 for events, and KV for OAuth state. The free plan
 
 ## Deploy
 
-You need Node 24, pnpm, and a Cloudflare account. Run `pnpm wrangler login` once.
+You need Node 22 or later, pnpm, and a Cloudflare account. Run `pnpm wrangler login` once.
 
 ```sh
 git clone https://github.com/Bitknits-LLC/wherever-activity.git && cd wherever-activity
 pnpm install
+```
+
+The next steps put your database and namespace ids, and later your Worker URL, in the
+Wrangler config. To keep these values out of git, first copy `wrangler.jsonc` to
+`wrangler.local.jsonc` (gitignored) and edit the copy from here on. `pnpm run deploy`,
+`pnpm run db:migrate:remote`, `pnpm provision` and `pnpm devices` use it automatically
+when it exists, and refuse to run while the config they use still has the placeholder
+ids. Plain `wrangler` commands that read bindings or vars need
+`--config wrangler.local.jsonc`; `secret put` only needs the Worker name, so it works
+either way.
+
+Each deployment also gets its own folder for the keys you keep locally. Pick one per
+deployment, and check that it doesn't already hold another deployment's keys:
+
+```sh
+cp wrangler.jsonc wrangler.local.jsonc        # optional, see above
+KEYS=~/.config/wherever-activity              # one folder per deployment
+ls "$KEYS" 2>/dev/null                        # should list nothing
 
 # 1. Create the database and the OAuth KV namespace. Each command prints an id.
+#    When Wrangler offers to add the resource to your config, answer No: it would add
+#    a second entry under its own binding name, in wrangler.jsonc (the config Wrangler
+#    reads by default), and the Worker needs the existing `DB` and `OAUTH_KV` entries.
 pnpm wrangler d1 create wherever-activity
 pnpm wrangler kv namespace create wherever_activity_oauth
 ```
 
-2. Put the printed ids in `wrangler.jsonc` (`database_id` and the `OAUTH_KV` `id`). Set
-   `TIMEZONE` to your IANA zone (for example `Europe/Berlin`). It defaults to `UTC`.
-
-   To keep these values out of git, copy `wrangler.jsonc` to `wrangler.local.jsonc`
-   (gitignored) and edit the copy instead. `pnpm run deploy` and
-   `pnpm run db:migrate:remote` use it automatically when it exists, and refuse to run
-   while the config they use still has the placeholder ids. Other `wrangler` commands
-   need `--config wrangler.local.jsonc` when they read bindings or vars; `secret put`
-   only needs the Worker name, so it works either way.
+2. Replace the placeholder ids in the existing entries in your config
+   (`wrangler.local.jsonc` if you made one, else `wrangler.jsonc`): the D1
+   `database_id` (all zeros, with dashes) and the `id` under the `OAUTH_KV` binding (32
+   zeros). Don't add new entries. If Wrangler added entries in step 1, move each new id
+   into the matching existing entry and delete the entry it added; if you use a local
+   copy, restore `wrangler.jsonc` with `git checkout wrangler.jsonc`. Set `TIMEZONE` to
+   your IANA zone (for example `Europe/Berlin`). It defaults to `UTC`.
 
 ```sh
 # 3. Create the schema.
@@ -45,26 +64,30 @@ pnpm run db:migrate:remote
 # 4. Deploy. Wrangler prints the Worker URL, https://wherever-activity.<subdomain>.workers.dev.
 pnpm run deploy
 
-# 5. Set the secrets. Use long random values, and save READ_TOKEN and MCP_OWNER_SECRET
-#    because you'll need them later.
-openssl rand -hex 32 | pnpm wrangler secret put READ_TOKEN
+# 5. Make the secrets. Worker secrets can't be read back, so READ_TOKEN and
+#    MCP_OWNER_SECRET go to files first: you'll need them later. HASH_KEY isn't needed
+#    again.
+mkdir -p "$KEYS" && chmod 700 "$KEYS"
+openssl rand -hex 32 > "$KEYS/read-token"
+openssl rand -hex 32 > "$KEYS/mcp-owner-secret"
+chmod 600 "$KEYS"/*
+pnpm wrangler secret put READ_TOKEN < "$KEYS/read-token"
+pnpm wrangler secret put MCP_OWNER_SECRET < "$KEYS/mcp-owner-secret"
 openssl rand -hex 32 | pnpm wrangler secret put HASH_KEY
-openssl rand -hex 32 | pnpm wrangler secret put MCP_OWNER_SECRET
 
-# 6. Make SECRETS_KEY, which encrypts device secrets in D1. Keep a local copy: Worker
-#    secrets can't be read back, and `pnpm provision` needs the key.
-mkdir -p ~/.config/wherever-activity
-openssl rand -base64 32 > ~/.config/wherever-activity/secrets-key
-pnpm wrangler secret put SECRETS_KEY < ~/.config/wherever-activity/secrets-key
+# 6. Make SECRETS_KEY, which encrypts device secrets in D1. `pnpm provision` needs the
+#    local copy.
+openssl rand -base64 32 > "$KEYS/secrets-key" && chmod 600 "$KEYS/secrets-key"
+pnpm wrangler secret put SECRETS_KEY < "$KEYS/secrets-key"
 ```
 
 7. Set `PUBLIC_ORIGIN` in the config to that URL, with no trailing slash, and deploy
    again. `pnpm provision` builds its links from it, and MCP needs it. While it is empty,
    OAuth and `/mcp` are off; the webhook receiver and `/activity/*` work either way.
 
-Until a device is connected (next section), `/webhooks` answers 503. The app treats 503
-as retryable, so batches wait and are re-sent on later flushes for as long as the page
-stays open.
+Until a device is connected (next section), signed deliveries to `/webhooks` get 503.
+The app treats 503 as retryable, so batches wait and are re-sent on later flushes for as
+long as the page stays open. A plain unsigned request, such as a `curl` test, gets 401.
 
 If you lose the local copy of `SECRETS_KEY`, connected devices keep delivering, but you
 can't connect new ones. Set a new key, then reconnect every device.
@@ -74,10 +97,10 @@ deploy script.
 
 ## Connect a device
 
-Each device gets its own secret. Run, with the key from Deploy step 6:
+Each device gets its own secret. Run, with the key folder from Deploy:
 
 ```sh
-export SECRETS_KEY="$(cat ~/.config/wherever-activity/secrets-key)"
+export SECRETS_KEY="$(cat ~/.config/wherever-activity/secrets-key)"   # your $KEYS
 pnpm provision --device "Pixel"
 ```
 
@@ -98,6 +121,11 @@ A replace code works only on the install it was issued for. A new install (anoth
 phone, or cleared site data) is a new device: provision it, then revoke the old one.
 Deliveries signed with a revoked secret get 410, and Wherever stops sending them.
 
+If deliveries or a provision link fail with a network error ("Couldn't reach the
+receiver"), check that the sending page's origin is in `ALLOWED_ORIGINS`, then deploy
+again. A client other than Wherever can use the same links: their format and the redeem
+request are in the [webhook spec](https://docs.wherever.audio/webhooks/spec#provisioning-links).
+
 These commands write to D1 with `wrangler d1 execute --remote`, on your Cloudflare
 login, and use `wrangler.local.jsonc` when it exists. Add `--local` to use the local dev
 database instead. With `--local` they use `wrangler.jsonc`, like `pnpm dev`. If your dev
@@ -117,7 +145,8 @@ Settings › Webhooks.
 
    On Linux, use `xclip -o` or `wl-paste` in place of `pbpaste`, or paste the secret at
    the prompt.
-3. Use "Send test" to check delivery. Test events (`data.test: true`) are acknowledged and
+3. Use "Send test" to check delivery. If it fails with a network error, check that the
+   page's origin is in `ALLOWED_ORIGINS`. Test events (`data.test: true`) are acknowledged and
    counted as `test` in the response, but not stored.
 
 `WEBHOOK_SECRET` is accepted alongside provisioned device secrets, from any install. Once
@@ -269,7 +298,8 @@ or real ids.
 - **CORS preflight is required.** The app sends webhooks straight from the browser, so
   every delivery is a cross-origin request with a preflight, and the browser lets it
   through only from origins in `ALLOWED_ORIGINS`. The default is
-  `https://wherever.audio`. If you run the app from another origin, add it. CORS only
+  `https://wherever.audio`. If you send events from another origin, such as your own
+  browser-based client or a self-hosted copy of the app, add it. CORS only
   governs browsers: what authenticates a delivery is its signature.
 - **Feed text reaches your model.** Episode and show titles come from podcast
   publishers, and the MCP tools pass them to Claude as written. The tools are read-only,
@@ -280,6 +310,19 @@ or real ids.
   requests, CPU, or KV writes (the free plan allows 1,000 writes a day, and the OAuth
   endpoints write to KV). Add a rate limiting rule (Security › WAF › Rate limiting rules)
   on those paths, for example 30 requests per 10 seconds per IP.
+
+## Remove a deployment
+
+```sh
+pnpm wrangler delete --name wherever-activity
+pnpm wrangler d1 delete wherever-activity --config wrangler.local.jsonc   # or wrangler.jsonc
+pnpm wrangler kv namespace delete --namespace-id <OAUTH_KV id>
+```
+
+`d1 delete` needs the config that holds the real database id: without it, Wrangler looks
+up the placeholder id and answers "could not be found", as if the database were already
+gone. Then remove the receiver in Wherever (Settings › Webhooks) and the connector in
+claude.ai, and delete the deployment's key folder and `wrangler.local.jsonc`.
 
 ## License
 
