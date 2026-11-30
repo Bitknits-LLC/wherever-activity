@@ -1,6 +1,6 @@
 {
   "name": "wherever-activity",
-  "version": "0.2.0",
+  "version": "0.0.0",
   "private": true,
   "description": "Your Wherever listening history in your own Cloudflare account: webhook receiver, event log, read API, and MCP server. Cloudflare Worker + D1.",
   "license": "MIT",
