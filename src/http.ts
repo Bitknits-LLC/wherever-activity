@@ -38,3 +38,34 @@ export function bearer(request: Request): string | null {
   const m = /^Bearer\s+(\S+)$/i.exec(header);
   return m ? m[1] : null;
 }
+
+/**
+ * The request body as text, or null once it passes `max` bytes. Checks
+ * Content-Length first, then counts while reading, so a chunked upload can't
+ * get past the limit either.
+ */
+export async function readBody(request: Request, max: number): Promise<string | null> {
+  const length = Number(request.headers.get('Content-Length') ?? 0);
+  if (length > max) return null;
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}

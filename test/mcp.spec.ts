@@ -1,4 +1,4 @@
-import { SELF } from 'cloudflare:test';
+import { SELF, createExecutionContext, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { BASE, deliver, episodeRef, event, uniqueFeed } from './helpers';
 
@@ -89,6 +89,12 @@ async function rpc(token: string | null, method: string, params: Record<string, 
 }
 
 describe('MCP authorization', () => {
+  it('answers 404 at /authorize when PUBLIC_ORIGIN is unset', async () => {
+    const { default: worker } = await import('../src/index');
+    const res = await worker.fetch(new Request(`${BASE}/authorize`), { ...env, PUBLIC_ORIGIN: '' }, createExecutionContext());
+    expect(res.status).toBe(404);
+  });
+
   it('challenges an unauthenticated call with the resource metadata', async () => {
     const res = await rpc(null, 'tools/list');
     expect(res.status).toBe(401);

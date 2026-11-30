@@ -1,3 +1,4 @@
+import { Webhook } from 'standardwebhooks';
 import { SELF, createExecutionContext, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { privateFeedUrls } from '../src/ingest';
@@ -153,13 +154,39 @@ describe('privateFeedUrls', () => {
   });
 });
 
+/** Standard Webhooks headers signed with a throwaway key: right shape, wrong signer. */
+function wellFormedHeaders(body: string): Record<string, string> {
+  const id = `msg_${crypto.randomUUID()}`;
+  const now = new Date();
+  return {
+    'webhook-id': id,
+    'webhook-timestamp': String(Math.floor(now.getTime() / 1000)),
+    'webhook-signature': new Webhook('whsec_' + btoa('another-key-entirely-32-bytes-ok')).sign(id, now, body),
+  };
+}
+
+describe('before any lookup', () => {
+  it('rejects a signature header of the wrong shape with 401', async () => {
+    const res = await deliver([event('app.started', {})], { signature: 'v1,AAAA' });
+    expect(res.status).toBe(401);
+  });
+
+  it('answers 413 for a body over 1 MB, even with well-formed headers', async () => {
+    const body = JSON.stringify([{ pad: 'x'.repeat(1024 * 1024) }]);
+    const res = await SELF.fetch(`${BASE}/webhooks`, { method: 'POST', headers: wellFormedHeaders(body), body });
+    expect(res.status).toBe(413);
+  });
+});
+
 describe('unconfigured secrets', () => {
   it('answers 503 rather than verifying against a missing key', async () => {
     const { default: worker } = await import('../src/index');
     const res = await worker.fetch(
       new Request(`${BASE}/webhooks`, {
         method: 'POST',
-        headers: { 'X-Webhook-Timestamp': String(Math.floor(Date.now() / 1000)), 'X-Webhook-Signature': 'sha256=x' },
+        // Well-formed headers, as the app sends them, so the request gets past
+        // the shape checks to the missing key.
+        headers: wellFormedHeaders('[]'),
         body: '[]',
       }),
       { ...env, WEBHOOK_SECRET: '' },

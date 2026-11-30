@@ -267,9 +267,19 @@ or real ids.
 
   Until compaction ships, check the size with `pnpm wrangler d1 info wherever-activity`.
 - **CORS preflight is required.** The app sends webhooks straight from the browser, so
-  every delivery is a cross-origin request with a preflight. Only origins in
-  `ALLOWED_ORIGINS` can deliver. The default is `https://wherever.audio`. If you run the
-  app from another origin, add it.
+  every delivery is a cross-origin request with a preflight, and the browser lets it
+  through only from origins in `ALLOWED_ORIGINS`. The default is
+  `https://wherever.audio`. If you run the app from another origin, add it. CORS only
+  governs browsers: what authenticates a delivery is its signature.
+- **Feed text reaches your model.** Episode and show titles come from podcast
+  publishers, and the MCP tools pass them to Claude as written. The tools are read-only,
+  but text in a title could try to steer other tools in the same chat.
+- **Public endpoints can be used to run down your quotas.** `/webhooks`, `/provision/*`,
+  `/oauth/register` and `/authorize` answer anyone. They reveal nothing without a valid
+  signature, code or owner secret, but a flood can use up your Cloudflare plan's daily
+  requests, CPU, or KV writes (the free plan allows 1,000 writes a day, and the OAuth
+  endpoints write to KV). Add a rate limiting rule (Security › WAF › Rate limiting rules)
+  on those paths, for example 30 requests per 10 seconds per IP.
 
 ## License
 

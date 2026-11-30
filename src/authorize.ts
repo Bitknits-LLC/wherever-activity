@@ -46,6 +46,8 @@ function text(message: string, status: number): Response {
 export async function handleAuthorize(request: Request, env: AuthEnv): Promise<Response> {
   if (!env.MCP_OWNER_SECRET) return text('not configured', 503);
   const oauth = env.OAUTH_PROVIDER;
+  // Without PUBLIC_ORIGIN the OAuth provider isn't built, so there is nothing to authorize.
+  if (!oauth) return text('not found', 404);
   try {
     if (request.method === 'GET') {
       const authRequest = await oauth.parseAuthRequest(request);

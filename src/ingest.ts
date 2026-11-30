@@ -12,12 +12,16 @@
 
 import { Webhook, WebhookVerificationError } from 'standardwebhooks';
 import { corsHeaders, originAllowed, parseAllowed } from './cors';
-import { json, methodNotAllowed } from './http';
+import { json, methodNotAllowed, readBody } from './http';
 import { decryptSecret } from './secretbox';
 import type { Env } from './types';
 
 export const TYPE_PREFIX = 'audio.wherever.';
 const BODY_MAX = 1024 * 1024;
+// Standard Webhooks' replay window; the library enforces the same.
+const TIMESTAMP_TOLERANCE_SECONDS = 5 * 60;
+// One `v1,<base64 HMAC-SHA256>` signature, as the app sends it.
+const SIGNATURE_ENTRY = /^v1,[A-Za-z0-9+/]{43}=$/;
 
 interface StoredEvent {
   id: string;
@@ -34,10 +38,11 @@ export async function handleWebhooks(request: Request, env: Env): Promise<Respon
 
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   if (request.method !== 'POST') return methodNotAllowed('POST, OPTIONS', cors);
-  const length = Number(request.headers.get('Content-Length') ?? 0);
-  if (length > BODY_MAX) return json({ error: 'too large' }, 413, cors);
-  const body = await request.text();
-  if (body.length > BODY_MAX) return json({ error: 'too large' }, 413, cors);
+  // Cheap checks first: a request that can't verify never reaches D1 or the
+  // per-secret HMACs.
+  if (!plausiblySigned(request.headers)) return json({ error: 'bad signature' }, 401, cors);
+  const body = await readBody(request, BODY_MAX);
+  if (body === null) return json({ error: 'too large' }, 413, cors);
 
   let match: SecretMatch;
   try {
@@ -81,7 +86,7 @@ export async function handleWebhooks(request: Request, env: Env): Promise<Respon
   const test = wellFormed.length - events.length;
 
   // A device secret speaks only for the install that redeemed it.
-  if (match.kind === 'device' && wellFormed.some((e) => installOf(e.source) !== match.installId)) {
+  if (match.kind === 'device' && wellFormed.some((e) => !sourceMatches(e.source, match.installId))) {
     return json({ error: 'source does not match this secret' }, 403, cors);
   }
 
@@ -116,31 +121,47 @@ interface SecretRow {
 /**
  * Which secret signed this delivery: an active device secret first, then
  * WEBHOOK_SECRET, then revoked device secrets, which only decide 410 over 401.
+ * Revoked rows are read only when nothing else matched, and each row is
+ * decrypted only when its turn comes.
  */
 async function matchSecret(env: Env, headers: Headers, body: string): Promise<SecretMatch> {
-  const { results: rows } = await env.DB.prepare(
-    'SELECT id, install_id, secret_enc, revoked_at FROM webhook_secrets',
-  ).all<SecretRow>();
-  if (rows.length === 0 && !env.WEBHOOK_SECRET) return { kind: 'unconfigured' };
-
-  const plain = new Map<string, string>();
-  if (env.SECRETS_KEY) {
+  const load = async (revoked: boolean) =>
+    (
+      await env.DB.prepare(
+        `SELECT id, install_id, secret_enc, revoked_at FROM webhook_secrets WHERE revoked_at IS ${revoked ? 'NOT ' : ''}NULL`,
+      ).all<SecretRow>()
+    ).results;
+  const signedBy = async (rows: SecretRow[]) => {
+    if (!env.SECRETS_KEY) return undefined;
     for (const row of rows) {
       const secret = await decryptSecret(env.SECRETS_KEY, row.secret_enc);
-      if (secret) plain.set(row.id, secret);
-      else console.error('device secret does not decrypt under SECRETS_KEY', row.id);
+      if (!secret) console.error('device secret does not decrypt under SECRETS_KEY', row.id);
+      else if (verified(secret, headers, body)) return row;
     }
-  }
-  const tryRows = (revoked: boolean) =>
-    rows.find((r) => (r.revoked_at !== null) === revoked && plain.has(r.id) && verified(plain.get(r.id)!, headers, body));
+    return undefined;
+  };
 
-  const active = tryRows(false);
+  const activeRows = await load(false);
+  const active = await signedBy(activeRows);
   if (active) return { kind: 'device', id: active.id, installId: active.install_id };
   if (env.WEBHOOK_SECRET && verified(env.WEBHOOK_SECRET, headers, body)) return { kind: 'legacy' };
-  if (tryRows(true)) return { kind: 'revoked' };
+  const revokedRows = await load(true);
+  if (activeRows.length + revokedRows.length === 0 && !env.WEBHOOK_SECRET) return { kind: 'unconfigured' };
+  if (await signedBy(revokedRows)) return { kind: 'revoked' };
   // Device secrets exist but SECRETS_KEY is missing: retry later rather than drop.
-  if (rows.length > 0 && !env.SECRETS_KEY) return { kind: 'unconfigured' };
+  if (activeRows.length + revokedRows.length > 0 && !env.SECRETS_KEY) return { kind: 'unconfigured' };
   return { kind: 'none' };
+}
+
+/** Headers shaped like a current Standard Webhooks signature, before any lookup. */
+function plausiblySigned(headers: Headers): boolean {
+  const id = headers.get('webhook-id');
+  const timestamp = headers.get('webhook-timestamp');
+  const signature = headers.get('webhook-signature');
+  if (!id || id.length > 256 || !timestamp || !signature || signature.length > 4096) return false;
+  if (!/^\d{1,12}$/.test(timestamp)) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > TIMESTAMP_TOLERANCE_SECONDS) return false;
+  return signature.split(' ').some((entry) => SIGNATURE_ENTRY.test(entry));
 }
 
 function verified(secret: string, headers: Headers, body: string): boolean {
@@ -159,9 +180,10 @@ function verified(secret: string, headers: Headers, body: string): boolean {
   }
 }
 
-/** The install id in a CloudEvents source, `/wherever/<platform>/<installId>`. */
-export function installOf(source: string): string {
-  return source.slice(source.lastIndexOf('/') + 1);
+/** A device secret speaks only for `/wherever/<platform>/<its install>`, exactly. */
+function sourceMatches(source: string, installId: string): boolean {
+  const m = /^\/wherever\/(web|ios|android)\/([^/]+)$/.exec(source);
+  return m !== null && m[2] === installId;
 }
 
 function toStoredEvent(raw: unknown): StoredEvent | null {
