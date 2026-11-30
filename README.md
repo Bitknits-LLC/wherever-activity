@@ -34,7 +34,9 @@ ids. Plain `wrangler` commands that read bindings or vars need
 either way.
 
 Each deployment also gets its own folder for the keys you keep locally. Pick one per
-deployment, and check that it doesn't already hold another deployment's keys:
+deployment, and check that it doesn't already hold another deployment's keys. `KEYS` is
+a shell variable, so set it again if you continue in a new terminal: with it unset, the
+commands below write to `/read-token` and fail.
 
 ```sh
 cp wrangler.jsonc wrangler.local.jsonc        # optional, see above
@@ -45,6 +47,7 @@ ls "$KEYS" 2>/dev/null                        # should list nothing
 #    When Wrangler offers to add the resource to your config, answer No: it would add
 #    a second entry under its own binding name, in wrangler.jsonc (the config Wrangler
 #    reads by default), and the Worker needs the existing `DB` and `OAUTH_KV` entries.
+#    The snippet Wrangler prints uses those same wrong binding names: take only the id.
 pnpm wrangler d1 create wherever-activity
 pnpm wrangler kv namespace create wherever_activity_oauth
 ```
@@ -101,7 +104,7 @@ deploy script.
 Each device gets its own secret. Run, with the key folder from Deploy:
 
 ```sh
-export SECRETS_KEY="$(cat ~/.config/wherever-activity/secrets-key)"   # your $KEYS
+export SECRETS_KEY="$(cat "$KEYS/secrets-key")"   # KEYS as set in Deploy
 pnpm provision --device "Pixel"
 ```
 
@@ -317,8 +320,10 @@ or real ids.
 ```sh
 pnpm wrangler delete --name wherever-activity
 pnpm wrangler d1 delete wherever-activity --config wrangler.local.jsonc   # or wrangler.jsonc
-pnpm wrangler kv namespace delete --namespace-id <OAUTH_KV id>
+pnpm wrangler kv namespace delete --namespace-id <OAUTH_KV id>   # the id in your config
 ```
+
+Each command asks before deleting; without a terminal, Wrangler answers yes by itself.
 
 `d1 delete` needs the config that holds the real database id: without it, Wrangler looks
 up the placeholder id and answers "could not be found", as if the database were already
