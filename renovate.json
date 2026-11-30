@@ -1,0 +1,45 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:best-practices",
+    ":semanticCommits",
+    ":approveMajorUpdates"
+  ],
+  "rangeStrategy": "pin",
+  "minimumReleaseAge": "3 days",
+  "packageRules": [
+    {
+      "description": "Cloudflare tooling moves together: wrangler, workerd types and the Workers test pool",
+      "groupName": "Cloudflare",
+      "schedule": ["before 6am on Monday"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true,
+      "automergeType": "pr",
+      "matchPackageNames": [
+        "wrangler",
+        "/^@cloudflare/workers-types$/",
+        "/^@cloudflare/vitest-pool-workers$/"
+      ]
+    },
+    {
+      "description": "Weekly batched auto-merge for routine minor/patch/digest updates; CI typechecks and runs the workerd tests first",
+      "groupName": "Weekly dependency updates",
+      "schedule": ["before 6am on Monday"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true,
+      "automergeType": "pr",
+      "matchPackageNames": [
+        "!wrangler",
+        "!/^@cloudflare/workers-types$/",
+        "!/^@cloudflare/vitest-pool-workers$/"
+      ]
+    }
+  ],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on Monday"],
+    "automerge": true
+  },
+  "schedule": ["before 6am every weekday"],
+  "prConcurrentLimit": 5
+}
