@@ -20,7 +20,7 @@ Stack: a Cloudflare Worker, D1 for events, and KV for OAuth state. The free plan
 You need Node 24, pnpm, and a Cloudflare account. Run `pnpm wrangler login` once.
 
 ```sh
-git clone <this repo> && cd wherever-activity
+git clone https://github.com/Bitknits-LLC/wherever-activity.git && cd wherever-activity
 pnpm install
 
 # 1. Create the database and the OAuth KV namespace. Each command prints an id.
