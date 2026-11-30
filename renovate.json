@@ -11,8 +11,14 @@
     {
       "description": "Cloudflare tooling moves together: wrangler, workerd types and the Workers test pool",
       "groupName": "Cloudflare",
-      "schedule": ["before 6am on Monday"],
-      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "schedule": [
+        "before 6am on Monday"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
       "automerge": true,
       "automergeType": "pr",
       "matchPackageNames": [
@@ -24,8 +30,14 @@
     {
       "description": "Weekly batched auto-merge for routine minor/patch/digest updates; CI typechecks and runs the workerd tests first",
       "groupName": "Weekly dependency updates",
-      "schedule": ["before 6am on Monday"],
-      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "schedule": [
+        "before 6am on Monday"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
       "automerge": true,
       "automergeType": "pr",
       "matchPackageNames": [
@@ -33,13 +45,24 @@
         "!/^@cloudflare/workers-types$/",
         "!/^@cloudflare/vitest-pool-workers$/"
       ]
+    },
+    {
+      "description": "Hold vitest below 5 until @cloudflare/vitest-pool-workers supports it (its peer range is vitest ^4.1.0)",
+      "matchPackageNames": [
+        "vitest"
+      ],
+      "allowedVersions": "<5"
     }
   ],
   "lockFileMaintenance": {
     "enabled": true,
-    "schedule": ["before 6am on Monday"],
+    "schedule": [
+      "before 6am on Monday"
+    ],
     "automerge": true
   },
-  "schedule": ["before 6am every weekday"],
+  "schedule": [
+    "before 6am every weekday"
+  ],
   "prConcurrentLimit": 5
 }
