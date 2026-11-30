@@ -58,7 +58,8 @@ pnpm wrangler kv namespace create wherever_activity_oauth
    your IANA zone (for example `Europe/Berlin`). It defaults to `UTC`.
 
 ```sh
-# 3. Create the schema.
+# 3. Create the schema. Wrangler lists the migrations and asks before applying them;
+#    without a terminal (CI, an agent), add --yes.
 pnpm run db:migrate:remote
 
 # 4. Deploy. Wrangler prints the Worker URL, https://wherever-activity.<subdomain>.workers.dev.
