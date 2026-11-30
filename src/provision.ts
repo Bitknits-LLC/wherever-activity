@@ -6,7 +6,7 @@
 // was issued for. The app redeems from the browser, so CORS matches /webhooks.
 
 import { corsHeaders, originAllowed, parseAllowed } from './cors';
-import { json, methodNotAllowed } from './http';
+import { json, methodNotAllowed, readBody } from './http';
 import { CODE_ALPHABET, CODE_LENGTH, decryptSecret, randomString } from './secretbox';
 import type { Env } from './types';
 
@@ -32,8 +32,8 @@ export async function handleProvision(request: Request, env: Env, rawCode: strin
   if (request.method !== 'POST') return methodNotAllowed('POST, OPTIONS', cors);
   if (!env.SECRETS_KEY) return json({ error: 'not configured' }, 503, cors);
 
-  const body = await request.text();
-  if (body.length > BODY_MAX) return json({ error: 'too large' }, 413, cors);
+  const body = await readBody(request, BODY_MAX);
+  if (body === null) return json({ error: 'too large' }, 413, cors);
   let install: unknown;
   try {
     install = (JSON.parse(body) as { install?: unknown } | null)?.install;

@@ -161,6 +161,13 @@ describe('ingest with device secrets', () => {
     expect(stored?.n).toBe(0);
   });
 
+  it('refuses a source that only ends in its install id', async () => {
+    const { secret } = await provisioned('ingest-shape');
+    const spoofed = { ...event('app.started', {}, { install: 'ingest-shape' }) };
+    spoofed.source = spoofed.source.replace('/wherever/web/', '/elsewhere/web/');
+    expect((await deliver([spoofed], { secret })).status).toBe(403);
+  });
+
   it('answers 410 for a revoked secret', async () => {
     const { secret, row } = await provisioned('ingest-revoked');
     await env.DB.prepare('UPDATE webhook_secrets SET revoked_at = ? WHERE id = ?').bind(new Date().toISOString(), row.id).run();
