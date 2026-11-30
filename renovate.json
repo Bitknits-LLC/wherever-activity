@@ -9,7 +9,7 @@
   "minimumReleaseAge": "3 days",
   "packageRules": [
     {
-      "description": "Cloudflare tooling moves together: wrangler, workerd types and the Workers test pool",
+      "description": "Cloudflare tooling moves together: wrangler, workerd types and the Workers test plugin (formerly @cloudflare/vitest-pool-workers; Renovate does not follow renames)",
       "groupName": "Cloudflare",
       "schedule": [
         "before 6am on Monday"
@@ -24,7 +24,7 @@
       "matchPackageNames": [
         "wrangler",
         "/^@cloudflare/workers-types$/",
-        "/^@cloudflare/vitest-pool-workers$/"
+        "/^@cloudflare/vitest-plugin$/"
       ]
     },
     {
@@ -43,15 +43,8 @@
       "matchPackageNames": [
         "!wrangler",
         "!/^@cloudflare/workers-types$/",
-        "!/^@cloudflare/vitest-pool-workers$/"
+        "!/^@cloudflare/vitest-plugin$/"
       ]
-    },
-    {
-      "description": "Hold vitest below 5 until @cloudflare/vitest-pool-workers supports it (its peer range is vitest ^4.1.0)",
-      "matchPackageNames": [
-        "vitest"
-      ],
-      "allowedVersions": "<5"
     }
   ],
   "lockFileMaintenance": {
