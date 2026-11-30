@@ -39,9 +39,9 @@ const [devices, pending] = d1(
 
 const day = (iso) => (iso ? iso.slice(0, 16).replace('T', ' ') : '-');
 const rows = devices.map((d) => [d.id, d.label ?? '-', d.install_id, day(d.created_at), day(d.last_seen_at), day(d.revoked_at)]);
-const header = ['ID', 'LABEL', 'INSTALL', 'CREATED', 'LAST SEEN', 'REVOKED'];
+const header = ['ID', 'DEVICE', 'INSTALL', 'CREATED', 'LAST SEEN', 'REVOKED'];
 if (!rows.length) {
-  console.log('No provisioned devices yet. Add one with `pnpm provision --label <name>`.');
+  console.log('No provisioned devices yet. Add one with `pnpm provision --device <name>`.');
 } else {
   const widths = header.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)));
   for (const r of [header, ...rows]) console.log(r.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd());

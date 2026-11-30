@@ -22,7 +22,7 @@ Secrets live in D1, not in a Worker variable, so that the Worker can add and rev
 | Column | |
 | --- | --- |
 | `id` | Random id, shown when listing devices |
-| `label` | The device's name, given to the command |
+| `label` | The device's name, given to the command with `--device`; never sent to the app (the link's own `label` names the receiver) |
 | `install_id` | The install that redeemed the secret; deliveries verified with it must carry this install in their `source` |
 | `secret_enc` | The `whsec_` secret encrypted with AES-GCM under `SECRETS_KEY`; HMAC verification needs the secret itself, so it can't be stored as a hash |
 | `created_at`, `last_seen_at` | Creation, and the last delivery that verified with it |
@@ -40,7 +40,7 @@ A provisioning code is a random 8-character code with:
 - the delivery mode the link names;
 - an expiry 15 minutes out by default, so a screenshot of the QR code goes stale quickly;
 - whether it replaces an existing secret (reconnect or rotate) or adds a new device;
-- the label for the new secret (a replace keeps the device's label unless given one).
+- the device name for the new secret (a replace keeps the device's name unless given one).
 
 `POST /provision/:code` redeems it. The body names the redeeming install: `{ "install": "<install id>" }`, the id the device puts in its events' `source`. The receiver answers `{ "secret": "whsec_…" }` once, deletes the code, and activates the secret bound to that install. It answers 404 for an unknown or used code, 410 for an expired one, and 409 when a replace code is redeemed by a different install than the device it was issued for. It sends the same CORS headers as `/webhooks`, because the app redeems from the browser.
 
@@ -51,7 +51,7 @@ A redeemed secret becomes active only on redemption. A code that is never used l
 A small CLI does everything through `wrangler d1 execute --remote`, against the database in the deployment's wrangler config (`wrangler.local.jsonc` when present):
 
 ```sh
-pnpm provision --label "Pixel"                  # add a device
+pnpm provision --device "Pixel"                 # add a device
 pnpm provision --replace <id>                    # reconnect or rotate one device
 pnpm devices                                     # list devices with last_seen
 pnpm devices --revoke <id>                       # stop accepting a device's deliveries

@@ -2,7 +2,7 @@
 // Makes a provisioning code for a device and prints the link that hands it to
 // Wherever. See docs/design/device-provisioning.md.
 //
-//   pnpm provision [--label <name>] [--replace <id>] [--ttl <minutes>] [--delivery batch|single]
+//   pnpm provision [--device <name>] [--replace <id>] [--ttl <minutes>] [--delivery batch|single]
 //                  [--local] [--config <file>]
 //
 // Needs SECRETS_KEY in the environment: the same value as the Worker secret.
@@ -20,21 +20,23 @@ const ID_PATTERN = /^[a-z0-9]{1,32}$/;
 const opts = parseFlags(
   parseArgs,
   {
-    label: { type: 'string' },
+    device: { type: 'string' },
     replace: { type: 'string' },
     ttl: { type: 'string', default: '15' },
     delivery: { type: 'string', default: 'batch' },
     local: { type: 'boolean', default: false },
     config: { type: 'string' },
   },
-  'pnpm provision [--label <name>] [--replace <id>] [--ttl <minutes>] [--delivery batch|single] [--local] [--config <file>]',
+  'pnpm provision [--device <name>] [--replace <id>] [--ttl <minutes>] [--delivery batch|single] [--local] [--config <file>]',
 );
 
 const ttl = Number(opts.ttl);
 if (!Number.isInteger(ttl) || ttl < 1 || ttl > 1440) fail('--ttl is whole minutes, 1 to 1440.');
 if (!['batch', 'single'].includes(opts.delivery)) fail('--delivery is batch or single.');
-const label = opts.label?.trim() || null;
-if (label && (label.length > 64 || /[\p{Cc}]/u.test(label))) fail('--label is at most 64 printable characters.');
+// The receiver's own name for this device (Wherever never sees it), unlike
+// LINK_LABEL, which names this receiver in the app.
+const label = opts.device?.trim() || null;
+if (label && (label.length > 64 || /[\p{Cc}]/u.test(label))) fail('--device is at most 64 printable characters.');
 if (opts.replace !== undefined && !ID_PATTERN.test(opts.replace)) fail('--replace takes a device id from `pnpm devices`.');
 
 const t = target({ local: opts.local, config: opts.config });

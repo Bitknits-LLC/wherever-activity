@@ -78,7 +78,7 @@ Each device gets its own secret. Run, with the key from Deploy step 6:
 
 ```sh
 export SECRETS_KEY="$(cat ~/.config/wherever-activity/secrets-key)"
-pnpm provision --label "Pixel"
+pnpm provision --device "Pixel"
 ```
 
 It prints a link and a QR code. Open the link on the device, or open Wherever and scan
@@ -87,7 +87,7 @@ will record; after you confirm, it fetches its secret and starts sending. The co
 once and expires after 15 minutes (`--ttl <minutes>` to change).
 
 ```sh
-pnpm devices                      # list devices: id, label, install, last seen
+pnpm devices                      # list devices: id, device name, install, last seen
 pnpm provision --replace <id>     # reconnect a device after a restore, or rotate its secret
 pnpm devices --revoke <id>        # stop accepting a device's deliveries
 ```
