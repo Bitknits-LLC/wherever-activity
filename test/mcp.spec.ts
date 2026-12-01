@@ -109,6 +109,21 @@ describe('MCP authorization', () => {
     expect((await register([REDIRECT, 'https://evil.test/callback'])).status).toBe(400);
   });
 
+  it('also registers loopback callbacks, as Claude Code uses', async () => {
+    expect((await register(['http://localhost:53682/callback'])).status).toBe(201);
+    expect((await register(['http://127.0.0.1:9000/cb'])).status).toBe(201);
+    expect((await register(['http://[::1]:7777/callback'])).status).toBe(201);
+    for (const bad of [
+      'https://localhost:53682/callback',
+      'http://localhost.evil.test/callback',
+      'http://user@localhost:53682/callback',
+      'http://localhost:53682/callback#x',
+      'http://10.0.0.1/callback',
+    ]) {
+      expect((await register([bad])).status, bad).toBe(400);
+    }
+  });
+
   it('shows the consent page without framing and with the redirect host', async () => {
     const consent = await openConsent();
     expect(consent.page.status).toBe(200);
@@ -190,5 +205,15 @@ describe('MCP tools', () => {
     const call = await rpc(await accessToken(), 'tools/call', { name: 'activity_shows', arguments: { days: 0 } });
     const body = (await call.json()) as { result?: { isError?: boolean }; error?: unknown };
     expect(body.error ?? body.result?.isError).toBeTruthy();
+  });
+});
+
+describe('isLoopbackRedirect', () => {
+  it('accepts only plain http loopback hosts', async () => {
+    const { isLoopbackRedirect } = await import('../src/index');
+    expect(isLoopbackRedirect('http://localhost/callback')).toBe(true);
+    expect(isLoopbackRedirect('http://LOCALHOST:1/x')).toBe(true);
+    expect(isLoopbackRedirect('not a url')).toBe(false);
+    expect(isLoopbackRedirect('http://localhost@evil.test/')).toBe(false);
   });
 });

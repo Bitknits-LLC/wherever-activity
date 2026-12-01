@@ -28,6 +28,27 @@ const apiHandler = {
   },
 };
 
+/**
+ * A native app's loopback callback (RFC 8252 §7.3): plain http to localhost, 127.0.0.1 or
+ * [::1], any port. MCP clients that run on your machine, such as Claude Code, sign in this
+ * way. The owner secret still gates every grant.
+ */
+export function isLoopbackRedirect(uri: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === 'http:' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+    url.username === '' &&
+    url.password === '' &&
+    url.hash === ''
+  );
+}
+
 function list(value: string | undefined): string[] {
   return (value ?? '')
     .split(',')
@@ -59,8 +80,10 @@ function oauthProvider(env: Env): OAuthProvider<Env> {
     // Only the configured connector callbacks may register.
     clientRegistrationCallback: ({ clientMetadata }) => {
       const allowed = new Set(list(env.MCP_REDIRECT_URIS));
+      const loopback = env.MCP_LOOPBACK_REDIRECTS !== 'off';
       const uris = clientMetadata.redirect_uris;
-      if (!Array.isArray(uris) || uris.length === 0 || !uris.every((u) => typeof u === 'string' && allowed.has(u))) {
+      const ok = (u: unknown) => typeof u === 'string' && (allowed.has(u) || (loopback && isLoopbackRedirect(u)));
+      if (!Array.isArray(uris) || uris.length === 0 || !uris.every(ok)) {
         return { code: 'invalid_redirect_uri', description: 'redirect URI not allowed', status: 400 };
       }
     },

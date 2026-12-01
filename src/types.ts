@@ -19,6 +19,8 @@ export interface Env {
   PUBLIC_ORIGIN: string;
   /** Exact redirect URIs a connector may register with, comma-separated. */
   MCP_REDIRECT_URIS: string;
+  /** "off" stops loopback callbacks (Claude Code and other local MCP clients) from registering. */
+  MCP_LOOPBACK_REDIRECTS?: string;
   /** Approves an OAuth grant on the consent page. */
   MCP_OWNER_SECRET: string;
   /** OAuth clients, grants, and tokens (hashed), kept by workers-oauth-provider. */

@@ -201,10 +201,16 @@ privacy pass are identical. All tools are read-only. Ingest is not exposed.
 To connect from claude.ai, go to Settings › Connectors › Add custom connector, enter
 `https://<your-worker>/mcp`, and type `MCP_OWNER_SECRET` on the consent page.
 
+To connect from Claude Code, run
+`claude mcp add --transport http wherever-activity https://<your-worker>/mcp`, then `/mcp` ›
+Authenticate, and type `MCP_OWNER_SECRET` on the consent page that opens.
+
 The Worker is both the OAuth authorization server and the resource, using
 `@cloudflare/workers-oauth-provider`. Clients register dynamically, but only with a redirect
-URI listed in `MCP_REDIRECT_URIS`. The default lists Claude's connector callbacks. To allow
-another MCP client, add its callback URL. A grant carries one scope, `activity:read`.
+URI listed in `MCP_REDIRECT_URIS`, or a loopback callback (`http://localhost`, `127.0.0.1` or
+`[::1]`, any port) as local clients such as Claude Code use. The default list holds Claude's
+connector callbacks. To allow another hosted MCP client, add its callback URL. Set
+`MCP_LOOPBACK_REDIRECTS` to `off` to refuse loopback callbacks. A grant carries one scope, `activity:read`.
 Grants live in the `OAUTH_KV` namespace. A connector stays signed in while it keeps
 refreshing, and is signed out after 90 idle days. Connector tokens and `READ_TOKEN` are
 independent, and neither works in place of the other.
