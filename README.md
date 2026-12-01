@@ -198,16 +198,28 @@ uses Streamable HTTP, stateless, with JSON responses. Each tool calls the same h
 its `/activity/*` route (`readActivity` in `src/activity.ts`), so the bounds and the
 privacy pass are identical. All tools are read-only. Ingest is not exposed.
 
-To connect from claude.ai, go to Settings › Connectors › Add custom connector, enter
-`https://<your-worker>/mcp`, and type `MCP_OWNER_SECRET` on the consent page.
+Any MCP client that supports OAuth can connect: add `https://<your-worker>/mcp` as a
+remote MCP server, and approve it on the consent page that opens by typing
+`MCP_OWNER_SECRET`. For example:
+
+- claude.ai: Settings › Connectors › Add custom connector.
+- Claude Code: `claude mcp add --transport http wherever-activity https://<your-worker>/mcp`,
+  then `/mcp` › Authenticate.
 
 The Worker is both the OAuth authorization server and the resource, using
-`@cloudflare/workers-oauth-provider`. Clients register dynamically, but only with a redirect
-URI listed in `MCP_REDIRECT_URIS`. The default lists Claude's connector callbacks. To allow
-another MCP client, add its callback URL. A grant carries one scope, `activity:read`.
-Grants live in the `OAUTH_KV` namespace. A connector stays signed in while it keeps
-refreshing, and is signed out after 90 idle days. Connector tokens and `READ_TOKEN` are
-independent, and neither works in place of the other.
+`@cloudflare/workers-oauth-provider`, and follows MCP authorization: PKCE with S256 only,
+callbacks over HTTPS or to a loopback address for apps on your machine, and two ways for a
+client to identify itself. A client whose ID is an HTTPS URL (a Client ID Metadata Document)
+is identified by that URL's domain, which the consent page shows; a client that registers
+dynamically names itself, and the page says that name is unverified. The page always shows
+where access goes, and warns when that is an app on your computer. Nothing is granted without
+the owner secret. Design: [docs/design/mcp-authorization.md](docs/design/mcp-authorization.md).
+
+To allow only certain clients, list their exact callback URLs in `MCP_REDIRECT_URIS`
+(comma-separated); every other client is refused, however it registers. A grant carries one
+scope, `activity:read`. Grants live in the `OAUTH_KV` namespace. A connector stays signed in
+while it keeps refreshing, and is signed out after 90 idle days. Connector tokens and
+`READ_TOKEN` are independent, and neither works in place of the other.
 
 To revoke access, rotate `MCP_OWNER_SECRET` to stop new grants. To end existing grants,
 delete the connector's keys in `OAUTH_KV`.
@@ -327,8 +339,8 @@ Each command asks before deleting; without a terminal, Wrangler answers yes by i
 
 `d1 delete` needs the config that holds the real database id: without it, Wrangler looks
 up the placeholder id and answers "could not be found", as if the database were already
-gone. Then remove the receiver in Wherever (Settings › Webhooks) and the connector in
-claude.ai, and delete the deployment's key folder and `wrangler.local.jsonc`.
+gone. Then remove the receiver in Wherever (Settings › Webhooks) and the connector in your
+MCP client, and delete the deployment's key folder and `wrangler.local.jsonc`.
 
 ## License
 

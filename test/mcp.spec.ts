@@ -109,11 +109,34 @@ describe('MCP authorization', () => {
     expect((await register([REDIRECT, 'https://evil.test/callback'])).status).toBe(400);
   });
 
+  it('with no MCP_REDIRECT_URIS, registers any HTTPS or loopback client', async () => {
+    const { default: worker } = await import('../src/index');
+    const open = { ...env, MCP_REDIRECT_URIS: '' };
+    const reg = (uri: string) =>
+      worker.fetch(
+        new Request(`${BASE}/oauth/register`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ client_name: 'Any client', redirect_uris: [uri], token_endpoint_auth_method: 'none' }),
+        }),
+        open,
+        createExecutionContext(),
+      );
+    for (const ok of ['https://chat.example/oauth/callback', 'http://localhost:53682/callback', 'http://127.0.0.1:9000/cb']) {
+      expect((await reg(ok)).status, ok).toBe(201);
+    }
+    for (const bad of ['http://chat.example/callback', 'http://10.0.0.1/callback', 'https://chat.example/cb#x', 'ftp://chat.example/cb']) {
+      expect((await reg(bad)).status, bad).toBe(400);
+    }
+  });
+
   it('shows the consent page without framing and with the redirect host', async () => {
     const consent = await openConsent();
     expect(consent.page.status).toBe(200);
     expect(consent.html).toContain('client.test');
     expect(consent.html).toContain('Owner secret');
+    expect(consent.html).toContain('https://client.test/callback');
+    expect(consent.html).toContain('The name is not verified');
     expect(consent.handle).not.toBe('');
   });
 
@@ -190,5 +213,24 @@ describe('MCP tools', () => {
     const call = await rpc(await accessToken(), 'tools/call', { name: 'activity_shows', arguments: { days: 0 } });
     const body = (await call.json()) as { result?: { isError?: boolean }; error?: unknown };
     expect(body.error ?? body.result?.isError).toBeTruthy();
+  });
+});
+
+describe('redirectAllowed', () => {
+  it('allows HTTPS or loopback with no list, and only the list when set', async () => {
+    const { redirectAllowed, isLoopbackRedirect } = await import('../src/redirects');
+    const open = { MCP_REDIRECT_URIS: '' };
+    expect(redirectAllowed('https://chat.example/cb', open)).toBe(true);
+    expect(redirectAllowed('http://LOCALHOST:1/x', open)).toBe(true);
+    expect(redirectAllowed('http://[::1]:7777/callback', open)).toBe(true);
+    expect(redirectAllowed('http://chat.example/cb', open)).toBe(false);
+    expect(redirectAllowed('http://localhost.evil.test/cb', open)).toBe(false);
+    expect(redirectAllowed('http://user@localhost:1/cb', open)).toBe(false);
+    expect(redirectAllowed('not a url', open)).toBe(false);
+    const listed = { MCP_REDIRECT_URIS: 'https://claude.ai/api/mcp/auth_callback' };
+    expect(redirectAllowed('https://claude.ai/api/mcp/auth_callback', listed)).toBe(true);
+    expect(redirectAllowed('https://chat.example/cb', listed)).toBe(false);
+    expect(redirectAllowed('http://localhost:53682/callback', listed)).toBe(false);
+    expect(isLoopbackRedirect('http://localhost@evil.test/')).toBe(false);
   });
 });
