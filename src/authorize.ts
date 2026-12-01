@@ -3,6 +3,7 @@
 
 import { AuthorizationError, CimdFetchError, type ConsentDescription, type OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import { safeEqual } from './http';
+import { redirectAllowed } from './redirects';
 import { READ_SCOPE } from './mcp';
 import type { Env } from './types';
 
@@ -13,8 +14,13 @@ type AuthEnv = Env & { OAUTH_PROVIDER: OAuthHelpers };
 const escape = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
 function page(details: ConsentDescription, handle: string): string {
+  // Who is asking: a Client ID Metadata Document client is identified by its domain; a
+  // dynamically registered client only by the name it gave itself.
+  const who = details.clientDomain
+    ? `<p>Identified by its web address: <strong>${escape(details.clientDomain)}</strong></p>`
+    : '<p class="note">This app named itself. The name is not verified.</p>';
   const loopback = details.redirectIsLoopback
-    ? '<p class="warn">This sends access to an app on your computer. Continue only if you just started connecting from it.</p>'
+    ? '<p class="warn">Access goes to an app on this computer. Any app running here could be the one asking, so continue only if you just started connecting from it.</p>'
     : '';
   return `<!doctype html>
 <html lang="en">
@@ -26,10 +32,14 @@ function page(details: ConsentDescription, handle: string): string {
   input[type=password] { width: 100%; padding: .5rem; font: inherit; box-sizing: border-box; }
   button { font: inherit; padding: .5rem 1rem; margin-right: .5rem; }
   .warn { color: #b91c1c; }
-  @media (prefers-color-scheme: dark) { body { color: #f3f4f6; background: #111827; } .warn { color: #fca5a5; } }
+  .note, .uri { color: #4b5563; }
+  .uri { font-size: .875rem; word-break: break-all; }
+  @media (prefers-color-scheme: dark) { body { color: #f3f4f6; background: #111827; } .warn { color: #fca5a5; } .note, .uri { color: #9ca3af; } }
 </style>
 <h1>Connect ${escape(details.clientName)} to Wherever activity?</h1>
+${who}
 <p>It will be able to read your listening activity (read-only). Access goes to <strong>${escape(details.redirectHost)}</strong>.</p>
+<p class="uri">${escape(details.redirectUri)}</p>
 ${loopback}
 <form method="post">
   <input type="hidden" name="handle" value="${escape(handle)}">
@@ -52,6 +62,8 @@ export async function handleAuthorize(request: Request, env: AuthEnv): Promise<R
     if (request.method === 'GET') {
       const authRequest = await oauth.parseAuthRequest(request);
       const details = await oauth.describeConsent(authRequest);
+      // MCP_REDIRECT_URIS, when set, applies to every client, however it registered.
+      if (!redirectAllowed(details.redirectUri, env)) return text('This app is not allowed to connect here.', 400);
       const consent = await oauth.beginConsent(authRequest);
       consent.headers.set('Content-Type', 'text/html; charset=utf-8');
       return new Response(page(details, consent.handle), { headers: consent.headers });

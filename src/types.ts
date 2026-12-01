@@ -17,10 +17,8 @@ export interface Env {
   TIMEZONE: string;
   /** This Worker's public origin; the MCP resource is `${PUBLIC_ORIGIN}/mcp`. Unset: no OAuth or MCP. */
   PUBLIC_ORIGIN: string;
-  /** Exact redirect URIs a connector may register with, comma-separated. */
-  MCP_REDIRECT_URIS: string;
-  /** "off" stops loopback callbacks (Claude Code and other local MCP clients) from registering. */
-  MCP_LOOPBACK_REDIRECTS?: string;
+  /** Optional: the only redirect URIs MCP clients may use, comma-separated. Empty: any HTTPS or loopback callback. */
+  MCP_REDIRECT_URIS?: string;
   /** Approves an OAuth grant on the consent page. */
   MCP_OWNER_SECRET: string;
   /** OAuth clients, grants, and tokens (hashed), kept by workers-oauth-provider. */

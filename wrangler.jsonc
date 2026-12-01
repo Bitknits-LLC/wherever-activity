@@ -11,7 +11,8 @@
   "name": "wherever-activity",
   "main": "src/index.ts",
   "compatibility_date": "2025-10-01",
-  "compatibility_flags": ["nodejs_compat"],
+  // global_fetch_strictly_public: Client ID Metadata Document fetches reach only public addresses.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "vars": {
     // Origins allowed to deliver webhooks. Exact origins, or a leading "*."
@@ -26,10 +27,10 @@
     // How Wherever names this receiver, beside its host, in the links `pnpm provision`
     // makes. At most 80 characters. Empty: "Your activity recorder".
     "RECEIVER_NAME": "",
-    // Exact callbacks a connector may register with. Claude documents both hosts.
-    // Local MCP clients such as Claude Code (http://localhost:<port>/...) are allowed too;
-    // set MCP_LOOPBACK_REDIRECTS to "off" to allow only the URIs listed here.
-    "MCP_REDIRECT_URIS": "https://claude.ai/api/mcp/auth_callback,https://claude.com/api/mcp/auth_callback"
+    // Optional. Any MCP client may connect, with HTTPS or loopback callbacks; the owner secret
+    // on the consent page approves each one. List exact callback URLs here, comma-separated,
+    // to allow only those clients.
+    "MCP_REDIRECT_URIS": ""
   },
   "d1_databases": [
     {
