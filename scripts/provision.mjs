@@ -103,5 +103,5 @@ const what = replaced
 console.log(await QRCode.toString(link, { type: 'terminal', small: true }));
 console.log(what);
 console.log(`\n${link}\n`);
-console.log('Or open Wherever and scan this from Import/Export › From a link or code.');
+console.log('Or open Wherever and scan this from Import/Export › Add from a link or code.');
 console.log(`Code ${code}, single use, expires ${expires.toLocaleString()} (in ${ttl} min).`);
