@@ -5,7 +5,7 @@
   "description": "Your Wherever listening history in your own Cloudflare account: webhook receiver, event log, read API, and MCP server. Cloudflare Worker + D1.",
   "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@12.26.0",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "wrangler dev",
     "dev:https": "wrangler dev --ip 127.0.0.1 --port 8787 --local-protocol https",
@@ -21,14 +21,14 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
     "@cloudflare/workers-types": "5.20261202.1",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "qrcode": "1.5.4",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "wrangler": "4.171.0"
   },
   "dependencies": {
-    "@cloudflare/workers-oauth-provider": "1.4.0",
+    "@cloudflare/workers-oauth-provider": "1.4.2",
     "@modelcontextprotocol/sdk": "1.32.2",
     "standardwebhooks": "1.4.2",
     "zod": "4.6.7"
