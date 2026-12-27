@@ -7,6 +7,7 @@
   ],
   "rangeStrategy": "pin",
   "minimumReleaseAge": "3 days",
+  "minimumReleaseAgePackageManagerSync": true,
   "packageRules": [
     {
       "description": "Cloudflare tooling moves together: wrangler, workerd types and the Workers test plugin (formerly @cloudflare/vitest-pool-workers; Renovate does not follow renames)",
@@ -45,6 +46,13 @@
         "!/^@cloudflare/workers-types$/",
         "!/^@cloudflare/vitest-plugin$/"
       ]
+    },
+    {
+      "description": "Pins carry no release timestamp in Renovate, so a release-age check on them never clears",
+      "matchUpdateTypes": [
+        "pin"
+      ],
+      "minimumReleaseAge": null
     }
   ],
   "lockFileMaintenance": {
