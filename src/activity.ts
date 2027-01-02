@@ -7,6 +7,8 @@ import type { Env } from './types';
 
 const DEFAULT_DAYS = 30;
 const MAX_DAYS = 365;
+export const DEFAULT_EPISODES = 200;
+export const MAX_EPISODES = 1000;
 /** An episode counts as finished at playback.ended or 95% of the media. */
 const FINISHED_FRACTION = 0.95;
 /**
@@ -61,6 +63,16 @@ function windowStart(url: URL): { days: number; since: string } {
   const raw = Number(url.searchParams.get('days') ?? DEFAULT_DAYS);
   const days = Number.isFinite(raw) && raw > 0 ? Math.min(Math.floor(raw), MAX_DAYS) : DEFAULT_DAYS;
   return { days, since: new Date(Date.now() - days * 86_400_000).toISOString() };
+}
+
+/** `limit` and `offset`, falling back to the defaults on anything that isn't a usable number. */
+function pageBounds(url: URL): { limit: number; offset: number } {
+  const limit = Math.floor(Number(url.searchParams.get('limit') ?? DEFAULT_EPISODES));
+  const offset = Math.floor(Number(url.searchParams.get('offset') ?? 0));
+  return {
+    limit: Number.isFinite(limit) && limit > 0 ? Math.min(limit, MAX_EPISODES) : DEFAULT_EPISODES,
+    offset: Number.isSafeInteger(offset) && offset > 0 ? offset : 0,
+  };
 }
 
 function minutes(seconds: number | null | undefined): number {
@@ -274,18 +286,25 @@ async function shows(db: D1Database, url: URL): Promise<unknown> {
   };
 }
 
+/**
+ * Newest first, one page at a time. `nextOffset` is null on the last page. An
+ * episode played between two page requests moves to the front, so a page can
+ * repeat a row from the one before it.
+ */
 async function episodes(db: D1Database, url: URL): Promise<unknown> {
   const { days, since } = windowStart(url);
+  const { limit, offset } = pageBounds(url);
   const idleBefore = new Date(Date.now() - ABANDONED_IDLE_DAYS * 86_400_000).toISOString();
   const { results } = await db
     .prepare(
       `WITH ${EPISODES_CTE}
        SELECT ep.*, st.title AS show_title FROM ep
        LEFT JOIN show_titles st ON st.url = ep.feed_url
-       ORDER BY ep.last_listened DESC
-       LIMIT 200`,
+       ORDER BY ep.last_listened DESC, ep.episode_key
+       LIMIT ?2 OFFSET ?3`,
     )
-    .bind(since)
+    // One row past the page says whether there is another.
+    .bind(since, limit + 1, offset)
     .all<{
       feed_url: string;
       show_title: string | null;
@@ -305,7 +324,8 @@ async function episodes(db: D1Database, url: URL): Promise<unknown> {
 
   return {
     days,
-    episodes: results.map((e) => {
+    nextOffset: results.length > limit ? offset + limit : null,
+    episodes: results.slice(0, limit).map((e) => {
       const progress = e.media_duration ? Math.min(1, Math.round((e.furthest / e.media_duration) * 100) / 100) : null;
       const finished = e.finished === 1;
       return {

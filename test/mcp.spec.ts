@@ -1,6 +1,6 @@
 import { SELF, createExecutionContext, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { BASE, deliver, episodeRef, event, uniqueFeed } from './helpers';
+import { BASE, deliver, episodeRef, event, uniqueFeed, segment } from './helpers';
 
 const REDIRECT = 'https://client.test/callback';
 const SECRET = 'test-owner-secret';
@@ -207,6 +207,25 @@ describe('MCP tools', () => {
     const call = await rpc(await accessToken(), 'tools/call', { name: 'activity_intents', arguments: { days: 7 } });
     const body = (await call.json()) as { result: { content: { text: string }[] } };
     expect(JSON.parse(body.result.content[0].text)).toMatchObject({ days: 7 });
+  });
+
+  it('passes limit and offset through to episodes', async () => {
+    const feed = uniqueFeed();
+    const play = (n: number) =>
+      event('playback.paused', { episode: episodeRef(feed, n), segment: segment({ position: 60, listenTimeReal: 60 }) });
+    await deliver([play(1), play(2), play(3)]);
+    const token = await accessToken();
+    const page = async (args: object) => {
+      const call = await rpc(token, 'tools/call', { name: 'activity_episodes', arguments: args });
+      const body = (await call.json()) as { result: { content: { text: string }[] } };
+      return JSON.parse(body.result.content[0].text) as { episodes: { guid: string }[]; nextOffset: number | null };
+    };
+    const first = await page({ limit: 1 });
+    expect(first.episodes).toHaveLength(1);
+    expect(first.nextOffset).toBe(1);
+    const second = await page({ limit: 1, offset: 1 });
+    expect(second.episodes).toHaveLength(1);
+    expect(second.episodes[0].guid).not.toBe(first.episodes[0].guid);
   });
 
   it('rejects days out of range', async () => {
