@@ -165,7 +165,7 @@ Every `/activity/*` request needs `Authorization: Bearer $READ_TOKEN`.
 |---|---|
 | `GET /activity/summary?days=` | Totals, listening by local hour and weekday, top shows |
 | `GET /activity/shows?days=` | Listening and completion per show, plus follows with no plays |
-| `GET /activity/episodes?days=` | Recent episodes: progress, `finished`, `markedDone`, `abandoned` |
+| `GET /activity/episodes?days=&limit=&offset=` | Recent episodes, newest first: progress, `finished`, `markedDone`, `abandoned`. 200 per page by default, 1000 at most; pass `nextOffset` as `offset` for the next page, until it is null |
 | `GET /activity/library` | Current follows, unioned across installs. For follows already in an install's first snapshot, `since` is null and `followedBeforeRecording` is set |
 | `GET /activity/intents?days=` | Searches, queue changes, marked done |
 | `GET /activity/browsing?days=&skims=1` | Shows and episodes you viewed without playing them in the next day, one entry each with `views` and `dwellSeconds`. Skims (views under 10 s) are counted, but listed only with `skims=1` |

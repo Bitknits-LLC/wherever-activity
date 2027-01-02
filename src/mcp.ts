@@ -6,7 +6,7 @@ import { insufficientScope, type OAuthResourceAuth } from '@cloudflare/workers-o
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { z } from 'zod';
-import { readActivity, type ActivityEndpoint } from './activity';
+import { DEFAULT_EPISODES, MAX_EPISODES, readActivity, type ActivityEndpoint } from './activity';
 import { json } from './http';
 import type { Env } from './types';
 
@@ -49,7 +49,7 @@ const TOOLS: ToolSpec[] = [
     endpoint: 'episodes',
     title: 'Recent episodes',
     description:
-      'Episodes listened in the window with progress, finished, markedDone, and abandoned (unfinished, idle 7 days, short of 90%). Each episode’s stats cover its whole history. At most 200 rows.',
+      'Episodes listened in the window with progress, finished, markedDone, and abandoned (unfinished, idle 7 days, short of 90%). Each episode’s stats cover its whole history. Newest first, 200 rows unless `limit` is set; when nextOffset is not null, pass it as `offset` for the next page.',
     windowed: true,
   },
   {
@@ -82,6 +82,16 @@ function buildServer(env: Env): McpServer {
     if (tool.endpoint === 'browsing') {
       inputSchema.includeSkims = z.boolean().optional().describe('List skims (views under 10 s) too.');
     }
+    if (tool.endpoint === 'episodes') {
+      inputSchema.limit = z
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_EPISODES)
+        .optional()
+        .describe(`Rows per page. Default ${DEFAULT_EPISODES}, max ${MAX_EPISODES}.`);
+      inputSchema.offset = z.number().int().min(0).optional().describe('Rows to skip: nextOffset from the previous page.');
+    }
     server.registerTool(
       `activity_${tool.endpoint}`,
       {
@@ -90,9 +100,11 @@ function buildServer(env: Env): McpServer {
         inputSchema,
         annotations: { readOnlyHint: true, openWorldHint: false },
       },
-      async (args: { days?: number; includeSkims?: boolean }) => {
+      async (args: { days?: number; limit?: number; offset?: number; includeSkims?: boolean }) => {
         const url = new URL('https://mcp.invalid/');
         if (args.days !== undefined) url.searchParams.set('days', String(args.days));
+        if (args.limit !== undefined) url.searchParams.set('limit', String(args.limit));
+        if (args.offset !== undefined) url.searchParams.set('offset', String(args.offset));
         if (args.includeSkims) url.searchParams.set('skims', '1');
         const result = await readActivity(env, tool.endpoint, url);
         return { content: [{ type: 'text' as const, text: JSON.stringify(result) }] };

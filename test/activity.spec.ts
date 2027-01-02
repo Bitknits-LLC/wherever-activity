@@ -49,6 +49,60 @@ describe('GET /activity/*', () => {
     });
   });
 
+  it('pages through episodes without gaps or repeats', async () => {
+    const feed = uniqueFeed();
+    const tied = ago(3);
+    await ok(
+      [1, 2, 3, 4, 5].map((n) =>
+        event('playback.paused', {
+          episode: episodeRef(feed, n),
+          // Episodes 2 to 4 tie on lastListened; the order must still hold across pages.
+          segment: segment({ position: 60, listenTimeReal: 60, startedAt: ago(6), updatedAt: n === 1 ? ago(4) : n === 5 ? ago(2) : tied }),
+        }),
+      ),
+    );
+
+    const all = (await activity('episodes?limit=1000')).body;
+    expect(all.nextOffset).toBeNull();
+    const key = (e: any) => `${e.feedUrl} ${e.guid}`;
+    const paged: string[] = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const { body }: { body: any } = await activity(`episodes?limit=2&offset=${offset}`);
+      expect(body.episodes.length).toBeLessThanOrEqual(2);
+      paged.push(...body.episodes.map(key));
+      offset = body.nextOffset;
+    }
+    expect(paged).toEqual(all.episodes.map(key));
+    expect(paged.filter((k) => k.startsWith(feed))).toHaveLength(5);
+
+    const n = all.episodes.length;
+    expect((await activity(`episodes?limit=${n}`)).body.nextOffset).toBeNull();
+    expect((await activity(`episodes?limit=${n - 1}`)).body.nextOffset).toBe(n - 1);
+    expect((await activity(`episodes?offset=${n}`)).body).toMatchObject({ episodes: [], nextOffset: null });
+    expect((await activity('episodes?limit=nope&offset=-3')).body.episodes.map(key)).toEqual(all.episodes.map(key));
+  });
+
+  it('returns 200 episodes by default and the rest on the next page', async () => {
+    const feed = uniqueFeed();
+    // Old enough to stay off the first page the other tests read from shared storage.
+    const then = daysAgo(300);
+    const batch = Array.from({ length: 205 }, (_, i) =>
+      event('playback.paused', {
+        episode: episodeRef(feed, i),
+        segment: segment({ position: 60, listenTimeReal: 60, startedAt: then, updatedAt: then }),
+      }),
+    );
+    for (let i = 0; i < batch.length; i += 50) await ok(batch.slice(i, i + 50));
+
+    const first = (await activity('episodes?days=365')).body;
+    expect(first.episodes).toHaveLength(200);
+    expect(first.nextOffset).toBe(200);
+    const second = (await activity('episodes?days=365&offset=200')).body;
+    const mine = [...first.episodes, ...second.episodes].filter((e: any) => e.feedUrl === feed);
+    expect(new Set(mine.map((e: any) => e.guid)).size).toBe(205);
+  });
+
   it('marks finished at playback.ended or 95%, and abandoned when idle and short', async () => {
     const feed = uniqueFeed();
     const ended = episodeRef(feed, 1);
